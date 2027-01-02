@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { ToolList } from "@quasit/api/internal";
+
 import { connectionState } from "../../src/connections/state.js";
 import { headsOf } from "../support/saved-api.js";
 import { connectionOf } from "../support/settings-api.js";
@@ -9,8 +11,10 @@ const ofNobody = connectionOf({ auth: { header: "Authorization", secret: "mail",
 const installed = { heads: headsOf(), secrets: ["mail"], installation: { isUnread: false, unbuilt: [] } };
 const unread = { ...installed, installation: { isUnread: true, unbuilt: [] } };
 const unbuilt = { ...installed, installation: { isUnread: false, unbuilt: [{ connectionId: "mail", code: "x" }] } };
-const toldAs = (state: "listed" | "seen" | "unknown", isAsking = false) => ({
-  ...{ value: { builtins: [], connections: [{ connectionId: "mail", state, tools: [] }] }, liveId: "a1", isAsking },
+type Told = ToolList["connections"][number];
+const toldAs = (state: Told["state"], isAsking = false, reason?: NonNullable<Told["reason"]>) => ({
+  value: { builtins: [], connections: [{ connectionId: "mail", state, ...(reason && { reason }), tools: [] }] },
+  ...{ liveId: "a1", isAsking },
 });
 const broken = (code: string) => ({ state: "broken", code });
 
@@ -20,6 +24,8 @@ test.each([
   ["the server could not build it", mail, broken("x"), unbuilt],
   ["its tools were listed", mail, { state: "working" }],
   ["its server does not answer now", mail, broken("unanswered"), installed, toldAs("seen")],
+  ["its server refuses who asks", mail, broken("refused"), installed, toldAs("seen", false, "refused")],
+  ["nobody can tell why", mail, broken("unlisted"), installed, toldAs("unknown", false, "unavailable")],
   ["it is asked again", mail, { state: "checking" }, installed, toldAs("unknown", true)],
   [
     "its tools were listed under other settings",

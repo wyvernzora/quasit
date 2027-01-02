@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { ConnectionToolsReason } from './connectionToolsReason.js';
 import type { ConnectionToolsState } from './connectionToolsState.js';
 import type { ConnectionToolsToolsItem } from './connectionToolsToolsItem.js';
 import type { SavedId } from './savedId.js';
@@ -14,6 +15,8 @@ export interface ConnectionTools {
   connectionId: SavedId;
   /** `listed` if its server was asked now, or if its tools are those of its driver, as of `http`, where nothing is asked. `seen` if the server could not be asked and told them before, at the same address and to the same account. `unknown` if nothing is known of them, if they nest too deeply, or if they have no room beside those before, as all come to at most 8 MiB. */
   state: ConnectionToolsState;
+  /** Why its tools are not `listed` now, and left out if they are. `unreachable` if no connection to its address could be made, `refused` if its server refused who asked, such as for a wrong secret, `timeout` if it did not answer in time, and `no_answer` if what answered there is no MCP server. `unavailable` is all that cannot be told apart, with tools that are `unknown` for their size or depth. Nothing that the other side wrote is ever in here. */
+  reason?: ConnectionToolsReason;
   /** What its server wrote, in the order of the names. Empty if they are `unknown`. */
   tools: ConnectionToolsToolsItem[];
 }

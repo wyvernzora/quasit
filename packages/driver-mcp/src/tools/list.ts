@@ -1,10 +1,11 @@
 import type { Tool } from "@modelcontextprotocol/client";
 
 import type { HostTool, JsonObject } from "@quasit/core";
-import type { Credential } from "@quasit/connections";
+import { type Credential, ListingError } from "@quasit/connections";
 
 import type { mcpSession } from "../client/session.js";
 
+import { problemOf } from "./problem.js";
 import { toolResult, wrappedOutput } from "./result.js";
 
 /** The longest timer Node accepts. The engine's signal ends a call well before it. */
@@ -59,7 +60,7 @@ function hostTool(connection: string, tool: Tool, session: Session, auth: Creden
  * Ask the server for every page of its tools. A tool whose name cannot be a binding target, or that shares
  * its name with another, is left out, so a binding to it fails as missing. Schemas are not compiled here:
  * the engine compiles each tool a run binds, so one tool whose schema does not compile fails only the runs
- * that bind it.
+ * that bind it. If it is known why the server did not list them, this rejects with a `ListingError`.
  */
 export async function listMcpTools(
   connection: string,
@@ -67,13 +68,25 @@ export async function listMcpTools(
   auth: Credential | undefined,
   signal: AbortSignal,
 ) {
-  const { tools } = await session.use(signal, (client, signal) =>
-    client.listTools(undefined, { signal, timeout: unbounded, cacheMode: "bypass" }),
-  );
+  const tools = await everyTool(session, signal);
   const counts = nameCounts(tools);
   return tools.flatMap(tool =>
     bindable.test(tool.name) && counts.get(tool.name) === 1 ? [hostTool(connection, tool, session, auth)] : [],
   );
+}
+
+async function everyTool(session: Session, signal: AbortSignal) {
+  let isShaken = false;
+  try {
+    const { tools } = await session.use(signal, (client, signal) => {
+      isShaken = true;
+      return client.listTools(undefined, { signal, timeout: unbounded, cacheMode: "bypass" });
+    });
+    return tools;
+  } catch (error) {
+    const problem = signal.aborted ? undefined : problemOf(error, isShaken);
+    throw problem ? new ListingError(problem) : error;
+  }
 }
 
 function nameCounts(tools: readonly Tool[]) {

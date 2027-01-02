@@ -8,11 +8,10 @@ import type { SavedConnection } from "../../saved/activate/settings/form.js";
 import { usedIdentity } from "../../saved/admit/access.js";
 import { selectionLimits } from "../../saved/check/read/limits.js";
 
-import type { InstalledContracts } from "./contracts.js";
+import type { InstalledContracts, Listing } from "./contracts.js";
 import { ownTools } from "./tools.js";
 
 type Contracts = Pick<InstalledContracts, "ask" | "lastOf">;
-type Listing = NonNullable<ReturnType<Contracts["lastOf"]>>;
 type ConnectionTools = ToolList["connections"][number];
 
 const builtins = ownTools.map(({ id, tool: { contract, readOnly = false } }) => {
@@ -35,7 +34,7 @@ function fitting(connections: readonly ConnectionTools[]) {
       return one;
     } catch (error) {
       if (error instanceof RecordRefusal) {
-        return { ...one, state: "unknown", tools: [] };
+        return { ...one, state: "unknown", reason: "unavailable", tools: [] };
       }
       throw error;
     }
@@ -71,11 +70,14 @@ export function offeredTools(
   const ask = sharedAsking(contracts);
   /** Of the connection as the settings have it. What another one answers that is installed meanwhile is not told. */
   const toolsOf = async (connection: SavedConnection, waiting: AbortSignal): Promise<ConnectionTools> => {
-    const asked = await unlessAborted(waiting, ask(connection)).catch(() => undefined);
-    const isPresent = asked?.identity === usedIdentity(connection);
-    const known = isPresent ? asked : contracts.lastOf(connection);
-    const state = isPresent ? "listed" : known ? "seen" : "unknown";
-    return { connectionId: connection.id, state, tools: known ? wireTools(known) : [] };
+    const { id: connectionId } = connection;
+    const asked = await unlessAborted(waiting, ask(connection)).catch(() => "timeout" as const);
+    if (typeof asked === "object" && asked.identity === usedIdentity(connection)) {
+      return { connectionId, state: "listed", tools: wireTools(asked) };
+    }
+    const known = contracts.lastOf(connection);
+    const reason = typeof asked === "string" ? asked : "unavailable";
+    return { connectionId, state: known ? "seen" : "unknown", reason, tools: known ? wireTools(known) : [] };
   };
   return async (leaving: AbortSignal): Promise<ToolList> => {
     const live = await connections();

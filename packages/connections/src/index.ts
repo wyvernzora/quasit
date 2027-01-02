@@ -3,6 +3,7 @@ export { baseUrl, fields } from "./fields.js";
 export { credential, SecretError } from "./credential.js";
 export { isHeaderValue, isSecretName } from "./secret-rules.js";
 export { UnansweredError } from "./send/failure.js";
+export { ListingError, type ListingProblem } from "./listing.js";
 export { guarding } from "./send/guard.js";
 export { requestSender } from "./send/sender.js";
 export type { Credential } from "./credential.js";

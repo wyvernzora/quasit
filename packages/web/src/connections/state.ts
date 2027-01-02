@@ -12,6 +12,10 @@ const reasons = new Map([
   ["secret_unreadable", "Secret cannot be read"],
   ["secrets_off", "Secret store is off"],
   ["connection_refused", "Refused by its driver"],
+  ["unreachable", "Not reachable"],
+  ["refused", "Refused by the service"],
+  ["timeout", "No answer in time"],
+  ["no_answer", "Not an MCP server"],
   ["unanswered", "Not listing its tools"],
   ["unlisted", "Tools not listed"],
   ["unread", "Settings not read"],
@@ -42,6 +46,14 @@ function obstacleOf({ connectionId, auth }: LiveConnection, { secrets, installat
 export const toldOf = (told: ToolsRead, connectionId: string): ToolList["connections"][number] | undefined =>
   told.value?.connections.find(one => one.connectionId === connectionId);
 
+/** The server's word for why the tools are not listed, or without one that tells why, whether they were before. */
+function unlistedCode({ state, reason = "unavailable" }: ToolList["connections"][number]) {
+  if (reason !== "unavailable") {
+    return reason;
+  }
+  return state === "seen" ? "unanswered" : "unlisted";
+}
+
 export function connectionState(connection: LiveConnection, installed: Installed, told: ToolsRead): ConnectionState {
   const obstacle = obstacleOf(connection, installed);
   if (obstacle !== undefined) {
@@ -61,7 +73,7 @@ export function connectionState(connection: LiveConnection, installed: Installed
   if (installed.installation.isUnread) {
     return hindered("unready", "unread");
   }
-  return hindered("broken", found.state === "seen" ? "unanswered" : "unlisted");
+  return hindered("broken", unlistedCode(found));
 }
 
 /** The Tools cell: how many tools the connection lists, "…" while checking, a dash when broken or unknown. */

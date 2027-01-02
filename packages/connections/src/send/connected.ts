@@ -13,7 +13,7 @@ export function connected(socket: Socket): Promise<void> {
   }
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error("The connection was not made in time"));
+      reject(new DOMException("The connection was not made in time", "TimeoutError"));
     }, connectTimeoutMs);
     socket.once("close", () => {
       clearTimeout(timer);

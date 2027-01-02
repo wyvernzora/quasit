@@ -434,6 +434,10 @@ call to be made.
   for that. The asking goes on with the time of a check, whoever leaves, and the next look has what it came to. The tools
   are those of the connection that the settings had as the request came: what another one answers that is installed
   meanwhile is not told. One that is not installed yet, as right after a change, is `seen` or `unknown`.
+  Where they are not listed now, the `reason` is one of five words. Nothing of what the server of the connection
+  wrote is told or logged, its HTTP status included, since that can repeat an address or a key. The log has a word of the
+  same five, once for each time that it becomes another one. It can be another word than that of the list, which waits
+  for a shorter time.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api`, since `JSON.stringify` alone drops it.
 
@@ -733,7 +737,7 @@ Besides the lines that the sections of its parts name, the log has these:
 | Line in the log            | When                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `connection not built`     | The connection named by `connectionId` cannot be used. Its `code` is that of the settings API. |
-| `tools not listed`         | That connection did not tell its tools. It is told once, until it has answered again.          |
+| `tools not listed`         | That connection did not tell its tools, for its `reason` in `GET /v2/tools`, here the `code`.  |
 | `live task refused`        | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
 | `live tasks not checked`   | What is live could not be read or checked, four times in a row.                                |
 | `live tasks checked again` | That check was accepted, now or at an earlier start of the release. It is no error.            |

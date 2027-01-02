@@ -1,3 +1,4 @@
+import { ListingError, type ListingProblem } from "@quasit/connections";
 import { codes, QuasitError, type HostTool } from "@quasit/core";
 
 import { digestOf } from "../../durable/admission/catalog.js";
@@ -20,7 +21,7 @@ interface Installed extends Pick<GuardedInstallation, "prepare"> {
 }
 
 /** What the server of a connection last said that it has. */
-interface Listing {
+export interface Listing {
   /** Of the connection that was asked: where it led, and as whom. */
   readonly identity: string | null;
   readonly generation: string;
@@ -36,6 +37,14 @@ const unseen = "unseen";
 /** Whether whoever asked went away, which says nothing of the server. One that is late is aborted by its time. */
 const isGivenUp = ({ aborted, reason }: AbortSignal) =>
   aborted && !(reason instanceof DOMException && reason.name === "TimeoutError");
+
+/** In a word of ours alone, since what the source says can have a URL or a credential. */
+function problemOf(error: unknown, { aborted }: AbortSignal): ListingProblem {
+  if (aborted) {
+    return "timeout";
+  }
+  return error instanceof ListingError ? error.problem : "unavailable";
+}
 
 /** The same whatever the order of the members of a schema, which a server may write in another one each time. */
 const generationOf = (tools: readonly ToolInterface[]) =>
@@ -63,8 +72,8 @@ export class InstalledContracts implements ContractSource {
   readonly #log: (entry: LogEntry) => void;
   readonly #closing: AbortSignal;
   readonly #listings = new Map<ObjectId, Listing>();
-  /** Those that could not be asked the last time, which the log has. */
-  readonly #failing = new Set<ObjectId>();
+  /** Why those could not be asked that failed the last time, which the log has. */
+  readonly #failing = new Map<ObjectId, ListingProblem>();
 
   /** With `closing` whatever is asked ends, and nothing is asked any more. */
   constructor(live: Installed, log: (entry: LogEntry) => void, closing: AbortSignal) {
@@ -98,7 +107,8 @@ export class InstalledContracts implements ContractSource {
     { id, destination, contracts }: Pick<AskedConnection, "id" | "destination" | "contracts">,
     signal: AbortSignal,
   ): Promise<ConnectionAnswer> {
-    const listed = await this.ask(id, signal);
+    const asked = await this.ask(id, signal);
+    const listed = typeof asked === "string" ? undefined : asked;
     const known = listed ?? this.#listings.get(id);
     // One that could not be asked now counts only if the check goes by what it said then.
     if (!known || (!listed && known.generation !== contracts)) {
@@ -107,8 +117,11 @@ export class InstalledContracts implements ContractSource {
     return { state: listed ? "listed" : "seen", destination, contracts: known.generation, tools: known.tools };
   }
 
-  /** Ask the server of a connection, and tell the log the first time that it cannot be. */
-  async ask(id: ObjectId, signal: AbortSignal): Promise<Listing | undefined> {
+  /**
+   * Ask the server of a connection, and tell the log the first time that it cannot be, and again once that is for
+   * another reason. Answers nothing if whoever asked went away or the connection is not there to be asked.
+   */
+  async ask(id: ObjectId, signal: AbortSignal): Promise<Listing | ListingProblem | undefined> {
     const ending = AbortSignal.any([signal, this.#closing]);
     try {
       const told = await this.#list(id, ending);
@@ -119,14 +132,17 @@ export class InstalledContracts implements ContractSource {
       const listing = { ...told, since: before?.since ?? Symbol(id) };
       this.#listings.set(id, listing);
       return listing;
-    } catch {
-      // What the source says can have a URL or a credential.
-      if (!isGivenUp(ending) && !this.#failing.has(id)) {
-        this.#failing.add(id);
-        this.#log({ level: "error", msg: "tools not listed", connectionId: id, code: codes.unavailable });
-      }
-      return undefined;
+    } catch (error) {
+      return isGivenUp(ending) ? undefined : this.#noteFailure(id, problemOf(error, ending));
     }
+  }
+
+  #noteFailure(id: ObjectId, problem: ListingProblem) {
+    if (this.#failing.get(id) !== problem) {
+      this.#failing.set(id, problem);
+      this.#log({ level: "error", msg: "tools not listed", connectionId: id, code: problem });
+    }
+    return problem;
   }
 
   /** Nothing of a connection that is not installed yet, was replaced or closes, which is no failure of its server. */

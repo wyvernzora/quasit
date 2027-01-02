@@ -31,16 +31,19 @@ async function sayEnd(end: ConnectionEnd, { name, isNew, isOpen, say }: Ended) {
     return;
   }
   say(isNew ? addedText(name) : savedText(name));
-  if (!isNew) {
-    return;
+  if (isNew) {
+    await sayListed(end, name, say);
   }
+}
+
+async function sayListed({ createdId }: ConnectionEnd, name: string, say: Ended["say"]) {
   await askTools();
   const now = settings.snapshot().value;
-  const added = now?.connections.find(({ connectionId }) => connectionId === end.createdId);
+  const added = now?.connections.find(({ connectionId }) => connectionId === createdId);
   if (now && added) {
     const told = tools.snapshot();
     const count = toldOf(told, added.connectionId)?.tools.length ?? 0;
-    say(listedText(name, connectionState(added, now, told), count));
+    say(listedText(name, connectionState(added, now, told), count, added.auth?.secret));
   }
 }
 

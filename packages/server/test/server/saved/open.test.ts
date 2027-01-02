@@ -177,7 +177,7 @@ it("opens whatever is wrong with what is stored, and tells it", async () => {
   const [mailId, , notesId, spareId] = created;
   const [letter] = draft.tasks.filter(({ taskId }) => taskId === taskIdOf("letter"));
   await told({ level: "error", msg: "connection not built", connectionId: mailId });
-  await told({ level: "error", msg: "tools not listed", connectionId: notesId, code: "unavailable" });
+  await told({ level: "error", msg: "tools not listed", connectionId: notesId, code: "unreachable" });
   await told({ level: "error", msg: "live task refused", taskId: there(letter).taskId });
   expect(spareId).toBeDefined();
   expect(log.filter(({ connectionId }) => connectionId === spareId)).toEqual([]);

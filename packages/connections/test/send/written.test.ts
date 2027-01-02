@@ -100,7 +100,7 @@ it("gives up a connection that is not made in ten seconds, without a byte of the
   expect(socket.destroyed).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   const failure = await failing;
-  expect(failure).toMatchObject({ message: "The connection was not made in time" });
+  expect(failure).toMatchObject({ name: "TimeoutError", message: "The connection was not made in time" });
   expect(failure).not.toBeInstanceOf(UnansweredError);
   await close();
   expect(getEventListeners(signal, "abort")).toEqual([]);

@@ -92,6 +92,11 @@ The connection leaves a tool out, so a binding to it fails the run as a missing 
 The other tools of the server stay available. A page that the SDK itself rejects, such as a tool
 whose input schema is not an object, fails the listing and the run as `unavailable`.
 
+A listing that fails for a reason that can be told for sure rejects with the `ListingError` of
+[`@quasit/connections`](../connections/README.md), whose `problem` is `unreachable`, `refused` for a 401
+or 403, `timeout`, or `no_answer` if what answers the handshake does not speak MCP. It holds nothing that
+the server wrote. Any other failure rejects as it came, and its text can repeat the credential.
+
 Listing does not compile schemas. The engine compiles the schemas of each tool a run binds, so a
 tool whose schema does not compile in the foreign tier fails, as `unavailable`, only the runs that
 bind it. A listing the engine cannot read at all, for example one whose schema nests thousands of

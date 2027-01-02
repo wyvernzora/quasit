@@ -30,24 +30,24 @@ it("lists its own tools and those of each connection, as far as the server of th
   await gone.stop();
   const settings = [connectionTo("mail", mail.url), connectionTo("notes", notes.url), connectionTo("gone", gone.url)];
   const [mailId = "", notesId = "", goneId = ""] = (await changed(via, settings)).result.created.map(String);
-  const expected = (state: string) => {
+  const expected = (ofNotes: { readonly state: string; readonly reason?: string }) => {
     const known = new Map([
       [mailId, { state: "listed", tools: [told("send", "", false)] }],
-      [notesId, { state, tools: [told("read", "To read", true), told("write", "To write", false)] }],
-      [goneId, { state: "unknown", tools: [] }],
+      [notesId, { ...ofNotes, tools: [told("read", "To read", true), told("write", "To write", false)] }],
+      [goneId, { state: "unknown", reason: "unreachable", tools: [] }],
     ]);
     return [...known.keys()].sort().map(connectionId => ({ connectionId, ...known.get(connectionId) }));
   };
   // The connections are installed soon after the settings are changed.
   const { builtins } = await vi.waitFor(async () => {
     const answer = await listTools({ via });
-    expect(answer.connections).toEqual(expected("listed"));
+    expect(answer.connections).toEqual(expected({ state: "listed" }));
     return answer;
   }, 10_000);
   const reading = builtins.filter(({ readOnly }) => readOnly).map(({ name }) => name);
   expect([builtins.length, reading]).toEqual([6, ["kv/get", "kv/list"]]);
   await notes.stop();
-  expect((await listTools({ via })).connections).toEqual(expected("seen"));
+  expect((await listTools({ via })).connections).toEqual(expected({ state: "seen", reason: "unreachable" }));
 
   // What another server said is not told of the one that it leads to now.
   await changed(via, [{ ...connectionTo("notes", gone.url), connectionId: notesId }]);

@@ -5,16 +5,21 @@ import type { ConnectionState } from "./state.js";
 export const addedText = (name: string) =>
   "Added " + name + ". Checking it and listing its tools. Applied at once; nothing to publish.";
 
-/** Why a connection was not seen to work, as a sentence goes on. */
+/** Why a connection was not seen to work, as a sentence goes on, and what to do where only its tools are missing. */
 function troubleText(name: string, state: ConnectionState, secret?: string) {
-  const line = brokenLines(name, state, secret)[0].replace(/\.$/, "");
-  return line === "" ? "its tools could not be read." : line.charAt(0).toLowerCase() + line.slice(1) + ".";
+  const [line] = brokenLines(name, state, secret);
+  if (line === "") {
+    return "its tools could not be read.";
+  }
+  const advice = "code" in state ? unlistedLines(name, secret)[state.code]?.[1] : undefined;
+  return line.charAt(0).toLowerCase() + line.slice(1) + "." + (advice === undefined ? "" : " " + advice);
 }
 
 /** The toast once a connection just added was checked: how many tools it lists, or why none. */
-export function listedText(name: string, state: ConnectionState, tools: number) {
+export function listedText(name: string, state: ConnectionState, tools: number, secret?: string) {
   if (state.state !== "working") {
-    return "Added " + name + ", but " + ("code" in state ? "" : "could not check it: ") + troubleText(name, state);
+    const trouble = troubleText(name, state, secret);
+    return "Added " + name + ", but " + ("code" in state ? "" : "could not check it: ") + trouble;
   }
   return (
     name +
@@ -57,20 +62,39 @@ export function boundText(name: string, tasks: readonly string[]) {
 /** The toast of a deletion refused after its page was left. */
 export const notDeletedText = (name: string, why: string) => "Connection " + name + " was not deleted. " + why;
 
+type Lines = Readonly<Record<string, readonly [string, string]>>;
+
+/** What is wrong where a connection is there but its tools are not listed, and what to do. */
+const unlistedLines = (name: string, secret = ""): Lines => ({
+  unreachable: ["No connection to the service could be made", "Check its URL, and that the service is running."],
+  refused: [
+    "The service refused the server",
+    secret === ""
+      ? "Edit " + name + " and give it a secret."
+      : "Set the secret " + secret + " again, and check that its account may use this service.",
+  ],
+  timeout: ["The service did not answer in time", "Check that it is running and not overloaded, then check again."],
+  no_answer: [
+    "What answers at its URL is not an MCP server",
+    "Check the URL, also its path. If the service is an HTTP API, set its kind to HTTP.",
+  ],
+  unanswered: [
+    "The service does not list its tools now",
+    "It did before, and the server cannot tell what is wrong. Check its URL, certificate and secret, and the log of the service.",
+  ],
+  unlisted: [
+    "The tools are not listed",
+    "The service failed in another way, its certificate is not trusted, or its list is too large. Check its URL and secret, and the log of the service.",
+  ],
+});
+
 /** The first two lines of the panel of a connection that is broken or not ready, by why. */
 export function brokenLines(name: string, state: ConnectionState, secret = ""): readonly [string, string] {
   if (!("code" in state)) {
     return ["", ""];
   }
-  const lines: Readonly<Record<string, readonly [string, string]>> = {
-    unanswered: [
-      "The service does not list its tools now",
-      "It did before. Now " + name + " did not answer, or refused the server. Check its URL and secret.",
-    ],
-    unlisted: [
-      "The tools are not listed",
-      "The service did not answer or refused the server, or its list is too large to be told. Check its URL and secret.",
-    ],
+  const lines: Lines = {
+    ...unlistedLines(name, secret),
     unread: [
       "The server has not got it ready",
       "The server could not read its own settings, and tries again soon. This says nothing of the service.",

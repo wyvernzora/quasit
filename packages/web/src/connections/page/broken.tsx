@@ -49,7 +49,7 @@ export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecr
         {title}
       </h2>
       {line !== "" && <WithName text={line} secret={secret} />}
-      {["secret_missing", "secret_unreadable", "unknown_account"].includes(code ?? "") && (
+      {["secret_missing", "secret_unreadable", "unknown_account", "refused"].includes(code ?? "") && (
         <ConsoleButton className="self-start" onClick={onSetSecret}>
           Set the secret
         </ConsoleButton>

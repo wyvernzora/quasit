@@ -2181,9 +2181,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A connection that was added, but whose answer was lost and given up, is told as a name that is
   taken.** The next try finds the connection that the first one made. Its page shows that it is the one.
   A fix would compare the two and say that it was saved.
-- **A connection whose tools were never listed does not say why.** Its page says only that there are
-  none yet (`packages/web/src/connections/page/tools.tsx`). The log of the server has the reason. A fix
-  would have the API tell it.
 - **The question before an automation goes live tells what was so when it was asked.** A publication or a
   restore meanwhile can change what its tasks do, and the text stays
   (`packages/web/src/automations/live/switch.tsx`). The automation itself is compared again before it is
