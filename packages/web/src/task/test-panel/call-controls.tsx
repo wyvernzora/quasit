@@ -2,8 +2,10 @@ import { modes as looks } from "../../run/call-extras.js";
 import { cn } from "../../components/ui/utils.js";
 import { ConsoleButton } from "../../controls/button.js";
 import { errorId } from "../../controls/field-id.js";
-import { control, FieldError, invalid } from "../../controls/form.js";
+import { control, FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
+import { JsonField } from "../../json/field.js";
+import type { Schema } from "../../json/served-schema.js";
 
 import type { CallPath } from "./call-paths.js";
 import { modeChoices, type TestMode } from "./modes.js";
@@ -62,21 +64,21 @@ interface MockField {
   readonly row: CallPath;
   readonly mock: string;
   readonly error: string | undefined;
+  /** Of what the target gives. */
+  readonly schema: Schema | undefined;
   readonly setMock: (target: string, text: string) => void;
 }
 
-export function mockField({ row, mock, error, setMock }: MockField) {
+export function mockField({ row, mock, error, schema, setMock }: MockField) {
   const field = "mock " + row.key;
   return (
     <>
-      <input
-        {...invalid(field, error)}
-        aria-label={"Mocked answer for " + row.path}
-        spellCheck={false}
-        className={cn(control, "border-dashed font-mono text-[12px]")}
-        value={mock}
-        onChange={event => {
-          setMock(row.id, event.target.value);
+      <JsonField
+        name={field}
+        label={"Mocked answer for " + row.path}
+        {...{ text: mock, schema, error }}
+        onChange={text => {
+          setMock(row.id, text);
         }}
       />
       {error !== undefined && <FieldError id={errorId(field)}>{error}</FieldError>}

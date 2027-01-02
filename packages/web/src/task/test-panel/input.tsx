@@ -1,9 +1,8 @@
-import type { RefObject } from "react";
-
-import { cn } from "../../components/ui/utils.js";
 import { errorId, fieldId } from "../../controls/field-id.js";
-import { control, FieldError, invalid } from "../../controls/form.js";
+import { control, FieldError } from "../../controls/form.js";
 import { useSay } from "../../controls/toast.js";
+import { JsonField } from "../../json/field.js";
+import type { Schema } from "../../json/served-schema.js";
 
 import { openedText, openFrom, settleSource, type TestSource } from "./source.js";
 
@@ -13,32 +12,21 @@ interface Props {
   readonly input: string;
   readonly error: string | undefined;
   readonly setInput: (input: string) => void;
-  readonly text: RefObject<HTMLTextAreaElement | null>;
+  readonly schema: Schema | undefined;
 }
 
 /**
  * The test's input as the design draws it: a select of where it comes from, **Typed** and, where the panel was opened
  * from a run, **From** it, which takes its input and answers again; and the JSON text. Typing leaves it chosen.
  */
-export function TestInput({ taskId, source, input, error, setInput, text }: Props) {
+export function TestInput({ taskId, source, input, error, setInput, schema }: Props) {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={fieldId("test-source")} className="font-semibold">
         Input
       </label>
       <SourceSelect {...{ taskId, source }} />
-      <textarea
-        ref={text}
-        {...invalid("test-input", error)}
-        aria-label="Test input as JSON"
-        rows={Math.min(14, input.split("\n").length + 1)}
-        spellCheck={false}
-        className={cn(control, "resize-y p-2 font-mono text-[12px] leading-[18px] whitespace-pre")}
-        value={input}
-        onChange={event => {
-          setInput(event.target.value);
-        }}
-      />
+      <JsonField name="test-input" label="Test input as JSON" {...{ text: input, schema, error }} onChange={setInput} />
       {error !== undefined && <FieldError id={errorId("test-input")}>{error}</FieldError>}
     </div>
   );

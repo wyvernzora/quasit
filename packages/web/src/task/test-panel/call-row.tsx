@@ -1,6 +1,10 @@
+import type { ToolList } from "@quasit/api/internal";
+
 import { modes as looks } from "../../run/call-extras.js";
 import { cn } from "../../components/ui/utils.js";
 import { Icon } from "../../controls/icon.js";
+import type { Linked } from "../../tasks/saved.js";
+import { interfaceOf } from "../may-call/grants.js";
 
 import type { CallPath } from "./call-paths.js";
 import { mockField, modeSelect, pinButton } from "./call-controls.js";
@@ -13,6 +17,9 @@ interface Props {
   /** Every row by its key. */
   readonly index: RowIndex;
   readonly modes: Modes;
+  /** What tells what the targets give, the tools as they were read last. */
+  readonly linked: Linked;
+  readonly tools: ToolList | undefined;
   /** The answer written for the row's target, as JSON text. */
   readonly mock: string;
   /** Why that answer is refused, when it is. */
@@ -44,7 +51,7 @@ function lookOf({ row, index, modes, pins, from }: Props) {
  * mode does; the button that pins the answer the source run recorded; and for a mocked target the answer it gets.
  */
 export function TestCallRow(props: Props) {
-  const { row, mock, error, setMode, setMock, onPin } = props;
+  const { row, linked, tools, mock, error, setMode, setMock, onPin } = props;
   const { isReached, mode, isRecorded, icon, tone, text, warn } = lookOf(props);
   return (
     <div className="flex flex-col gap-1 border-t border-hairline py-[7px]" style={{ paddingLeft: row.depth * 16 }}>
@@ -66,7 +73,9 @@ export function TestCallRow(props: Props) {
         {text}
       </span>
       {isReached && isRecorded && mode !== "pinned" && pinButton(row, onPin)}
-      {isReached && mode === "mocked" && mockField({ row, mock, error, setMock })}
+      {isReached &&
+        mode === "mocked" &&
+        mockField({ row, mock, error, setMock, schema: interfaceOf(row, linked, tools)?.output })}
     </div>
   );
 }

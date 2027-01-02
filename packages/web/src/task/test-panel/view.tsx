@@ -1,7 +1,9 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 
 import { Chip } from "../../controls/chip.js";
+import { fieldId } from "../../controls/field-id.js";
 import { isBeingSaved } from "../../draft/task-edits.js";
+import { schemaIn } from "../../json/served-schema.js";
 import { workspace } from "../../saved/workspace.js";
 import { readTools, toolList } from "../grant-tool/tools.js";
 import type { TaskView } from "../view.js";
@@ -36,7 +38,7 @@ export function TaskTestPanel({ view, shown }: Props) {
   const planned = usePlanned(view);
   const { paths, panel, source, typed, plan } = planned;
   const { tests } = useTests(taskId);
-  const text = useOpened(taskId, planned, shown);
+  useOpened(taskId, planned, shown);
   const run = useRun(taskId, planned);
   const targets = offerable(paths.rows, plan.recorded, panel.pins);
   const from = source?.run.name;
@@ -49,12 +51,13 @@ export function TaskTestPanel({ view, shown }: Props) {
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">
         {panelHeading}
         <TestInput
-          {...{ taskId, source, text }}
+          {...{ taskId, source }}
+          schema={schemaIn(view.values.inputSchemaText)}
           input={typed.input}
           setInput={panel.setInput}
           error={plan.inputError}
         />
-        <TestCallRows {...{ paths, panel, plan, from }}>
+        <TestCallRows {...{ paths, panel, plan, from }} linked={view.linked}>
           {from !== undefined && <TestOffer {...{ from, targets }} left={plan.left} onPin={panel.pin} />}
         </TestCallRows>
         <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />
@@ -87,9 +90,8 @@ function usePlanned({ session, values, linked, faults: { found } }: TaskView) {
 
 type PlannedPanel = ReturnType<typeof usePlanned>;
 
-/** What the panel does as it comes into view and goes, and the box of its input, focused as a run is taken. */
+/** What the panel does as it comes into view and goes. The field of its input has the focus as a run is taken. */
 function useOpened(taskId: string, { panel, source, plan }: PlannedPanel, shown: boolean) {
-  const text = useRef<HTMLTextAreaElement>(null);
   useEffect(
     () => () => {
       leavePanel(taskId);
@@ -104,11 +106,10 @@ function useOpened(taskId: string, { panel, source, plan }: PlannedPanel, shown:
   useEffect(() => {
     if (shown && source?.isNew) {
       panel.take(source.run, plan.recorded);
-      text.current?.focus();
+      document.getElementById(fieldId("test-input"))?.focus();
       settleSource(taskId, { isNew: false });
     }
   }, [shown, source]);
-  return text;
 }
 
 /** What the run button does. What is typed until the test starts counts too, so that is read when it is needed. */

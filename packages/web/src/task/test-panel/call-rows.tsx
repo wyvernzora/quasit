@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Help } from "../../controls/panel.js";
 import { ReadFailure } from "../../controls/read-failure.js";
+import type { Linked } from "../../tasks/saved.js";
 import { readTools, toolList } from "../grant-tool/tools.js";
 
 import { type CallPath, pathCeiling } from "./call-paths.js";
@@ -15,6 +16,8 @@ interface Props {
   readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean };
   readonly panel: Panel;
   readonly plan: Plan;
+  /** What the paths lead to. */
+  readonly linked: Linked;
   /** What the panel was opened from, such as `run 7f3a9c2e`, if it was. */
   readonly from: string | undefined;
   /** The offer to pin the run's answers, over the rows. */
@@ -26,9 +29,9 @@ interface Props {
  * at the ceiling, what the server does with a target no row names. Which tools only read is not known while the tools
  * are not read, and then each counts as one that writes.
  */
-export function TestCallRows({ paths: { rows, cut }, panel, plan, from, children }: Props) {
+export function TestCallRows({ paths: { rows, cut }, panel, plan, linked, from, children }: Props) {
   const index = rowIndex(rows);
-  const { error } = toolList.useSnapshot();
+  const { value: tools, error } = toolList.useSnapshot();
   return (
     <div className="flex flex-col gap-0.5">
       <h3 className="text-[13px] font-bold text-ink-2">Calls this run can make</h3>
@@ -40,7 +43,7 @@ export function TestCallRows({ paths: { rows, cut }, panel, plan, from, children
       {rows.map(row => (
         <TestCallRow
           key={row.key}
-          {...{ row, index, modes: plan.modes, setMode: panel.setMode, setMock: panel.setMock, from }}
+          {...{ row, index, linked, tools, modes: plan.modes, setMode: panel.setMode, setMock: panel.setMock, from }}
           pins={plan.recorded}
           onPin={() => {
             panel.pin([row.id]);
