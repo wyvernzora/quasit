@@ -21,7 +21,7 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
 ];
 
 const field =
-  "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
+  "min-h-[34px] min-w-0 rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
 interface Listed extends Pick<Props, "marks" | "areWorkflowsRead" | "isUsed"> {
   readonly rows: readonly TaskRow[];
@@ -52,7 +52,7 @@ function Listed({ rows, address, isUsed, onDeleted, ...table }: Listed) {
     sets,
   );
   return (
-    <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
+    <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
       <SetsPanel view="tasks" sets={inSets} total={rows.length} current={address} />
       <div className="flex min-w-0 flex-col gap-3.5">
         {usageSelect(usage, setUsage)}

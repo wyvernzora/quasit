@@ -47,7 +47,7 @@ interface Props {
  */
 export function TaskTable({ rows, ...read }: Props) {
   return (
-    <DataTable className="table-fixed">
+    <DataTable className="min-w-[640px] table-fixed">
       <TableHeader>
         <DataRow>
           <HeadCell className="w-[27%]">Task</HeadCell>
