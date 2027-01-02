@@ -5,11 +5,10 @@ import { SecretStatus, Sub } from "../cells.js";
 import { type LiveConnection, secretSharers } from "../entries.js";
 import { sharedText } from "../words.js";
 
-import { DrawerField } from "./field.js";
-import type { FormErrors } from "./form.js";
+import { DrawerField, type FieldErrors } from "./shared/field.js";
 
 interface Props {
-  readonly errors: FormErrors;
+  readonly errors: FieldErrors;
   /** The connection edited, if it is not a new one. */
   readonly opened: LiveConnection | undefined;
   /** The password input, which starts empty and is never filled from the server. */
@@ -29,14 +28,10 @@ export function SecretField({ errors, opened, children }: Props) {
       label="Secret"
       help="Sent as the value of the header below, such as Bearer followed by a token. Stored on the server and never shown again."
       errors={errors}
-      under={
-        <>
-          {now && opened?.auth && <SecretStatus connection={opened} now={now} />}
-          {shared.length > 0 && <Sub>{sharedText(shared)}</Sub>}
-        </>
-      }
     >
       {children}
+      {now && opened?.auth && <SecretStatus connection={opened} now={now} />}
+      {shared.length > 0 && <Sub>{sharedText(shared)}</Sub>}
     </DrawerField>
   );
 }
