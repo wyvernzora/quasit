@@ -1,5 +1,6 @@
-import type { CaseVersion } from "@quasit/api/internal";
+import type { CaseVersion, SavedCase } from "@quasit/api/internal";
 
+import { caseSource } from "../../cases/source.js";
 import { runCases, startAction, useIsRunning } from "../../cases/tests.js";
 import { brokenText } from "../../cases/texts.js";
 import { ConsoleButton } from "../../controls/button.js";
@@ -13,6 +14,7 @@ import { CommandButton } from "../../run/header.js";
 import { NotKnown } from "../../run/commands-view.js";
 import { commandOf } from "../../saved/command.js";
 import { draft, readCases } from "../../saved/members.js";
+import { openedText, openFrom } from "../test-panel/source.js";
 
 import { canRun } from "./listed.js";
 import { CasesTable } from "./table.js";
@@ -38,6 +40,13 @@ export function TaskCases({ taskId, cases }: Props) {
   const key = cases.map(({ versionId }) => versionId).join();
   const { data, error, reload } = useRead(() => readCases(cases), cases.length > 0 ? key : undefined);
   const run = useRun(taskId);
+  const say = useSay();
+  const open = (whole: SavedCase) => {
+    const source = caseSource(whole);
+    openFrom(taskId, source);
+    showPanel(taskId);
+    say(openedText(source), "info");
+  };
   if (cases.length === 0) {
     return noCases(taskId);
   }
@@ -57,7 +66,7 @@ export function TaskCases({ taskId, cases }: Props) {
       </div>
       <NotKnown what="the test was started. Look for it in Runs" command={commandOf(startAction(taskId))} />
       {error !== undefined && <ReadFailure what="The cases" error={error} onRetry={reload} />}
-      <CasesTable cases={listed} isRunning={run.isRunning} onRun={version => void run.start([version])} />
+      <CasesTable cases={listed} isRunning={run.isRunning} onRun={version => void run.start([version])} onOpen={open} />
     </>
   );
 }

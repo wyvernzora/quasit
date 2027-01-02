@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { CaseVersion } from "@quasit/api/internal";
+import type { CaseVersion, SavedCase } from "@quasit/api/internal";
 
 import { useCaseTests } from "../../cases/tests.js";
 import { expectsText } from "../../cases/texts.js";
@@ -31,6 +31,8 @@ interface Props {
   /** Whether cases of the task are being run, one after the other. */
   readonly isRunning: boolean;
   readonly onRun: (version: CaseVersion) => void;
+  /** Have the test panel of the task take the case. */
+  readonly onOpen: (whole: SavedCase) => void;
 }
 
 /** A task's saved cases, one row each: its name, what it expects, its last result and what can be done with it. */
@@ -59,7 +61,7 @@ interface RowProps extends Omit<Props, "cases"> {
   readonly listed: ListedCase;
 }
 
-function CaseRow({ listed, isRunning, onRun }: RowProps) {
+function CaseRow({ listed, ...actions }: RowProps) {
   const { version } = listed;
   return (
     <DataRow>
@@ -69,20 +71,40 @@ function CaseRow({ listed, isRunning, onRun }: RowProps) {
       </Cell>
       <Cell className="[overflow-wrap:anywhere]">{expectation(listed)}</Cell>
       <CaseResult version={version} />
-      <Cell>
-        <CommandButton
-          small
-          aria-label={"Run case " + version.name}
-          isInert={isRunning || !canRun(listed)}
-          onPress={() => {
-            onRun(version);
-          }}
-        >
-          <Icon name="play" />
-          Run
-        </CommandButton>
-      </Cell>
+      <Cell>{rowButtons({ listed, ...actions })}</Cell>
     </DataRow>
+  );
+}
+
+function rowButtons({ listed, isRunning, onRun, onOpen }: RowProps) {
+  const { version, whole, fault } = listed;
+  const { name } = version;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      <CommandButton
+        small
+        aria-label={"Run case " + name}
+        isInert={isRunning || !canRun(listed)}
+        onPress={() => {
+          onRun(version);
+        }}
+      >
+        <Icon name="play" />
+        Run
+      </CommandButton>
+      <CommandButton
+        small
+        aria-label={"Open case " + name + " in the test panel"}
+        isInert={!whole || fault !== undefined}
+        onPress={() => {
+          if (whole) {
+            onOpen(whole);
+          }
+        }}
+      >
+        Open in test panel
+      </CommandButton>
+    </span>
   );
 }
 
