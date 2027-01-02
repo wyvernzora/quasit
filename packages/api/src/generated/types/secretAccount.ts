@@ -8,6 +8,6 @@
  */
 
 /**
- * Whose credential it is, in the words of the operator. Null is not known, and keeps the connection from being used.
+ * Whose credential it is, in the words of the operator. Null is not known, and keeps the connection or the provider from being used.
  */
 export type SecretAccount = string | null;

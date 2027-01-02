@@ -2,6 +2,7 @@ import { limitNames } from "../../prepare/contract.js";
 import type { AppliedChanges } from "../settings/apply.js";
 import {
   sameConnection,
+  sameProvider,
   sameServer,
   sameAutomation,
   type SavedConnection,
@@ -15,8 +16,9 @@ export type Reduction =
   | { readonly kind: "connection_removed"; readonly id: string }
   /** Some of its tools may not be called any more. */
   | { readonly kind: "connection_narrowed"; readonly id: string }
+  | { readonly kind: "provider_removed"; readonly id: string }
   | { readonly kind: "secret_deleted"; readonly id: string }
-  /** It had a value of the same account, which is known, and every connection with it is as it was or narrower. */
+  /** It had a value of the same account, which is known, and everything that uses it is as it was or narrower. */
   | { readonly kind: "secret_renewed"; readonly id: string }
   /** Limits that are no higher, less that is kept, or no failure task any more. */
   | { readonly kind: "server_narrowed" };
@@ -26,7 +28,7 @@ const storedAutomation = "workflow";
 
 /** What a change adds or puts in the place of something else, so that nobody can tell from it alone what it allows. */
 export interface Expansion {
-  readonly kind: typeof storedAutomation | "connection" | "secret" | "server";
+  readonly kind: typeof storedAutomation | "connection" | "provider" | "secret" | "server";
   /** The server has none. */
   readonly id?: string;
 }
@@ -83,6 +85,20 @@ function connectionFindings({ before, after }: Compared): Finding[] {
   return [...removed.map(({ id }) => reduced({ kind: "connection_removed", id })), ...kept];
 }
 
+function providerFindings({ before, after }: Compared): Finding[] {
+  const earlier = new Map(before.providers.map(one => [one.id, one]));
+  const later = new Set(after.providers.map(({ id }) => id));
+  const removed = before.providers.filter(({ id }) => !later.has(id));
+  const added = after.providers.filter(provider => {
+    const was = earlier.get(provider.id);
+    return !was || !sameProvider(was, provider);
+  });
+  return [
+    ...removed.map(({ id }) => reduced({ kind: "provider_removed", id })),
+    ...added.map(({ id }) => expanded({ kind: "provider", id })),
+  ];
+}
+
 /** A limit that is left out is the host's, which is not known to be higher or lower than any. */
 function isNoHigher(before: SavedServer, after: SavedServer) {
   const limits = limitNames.every(name => {
@@ -109,7 +125,9 @@ function serverFinding({ before: { server: before }, after: { server: after } }:
 
 /** A new value is only known to add nothing where there was one of the same account, which has to be known. */
 function secretFindings({ before }: Compared, held: ReadonlySet<string>, { set, deleted }: AppliedChanges): Finding[] {
-  const accounts = new Map(before.connections.map(({ auth }) => [auth?.secret, auth?.account]));
+  const accounts = new Map(
+    [...before.connections, ...before.providers].map(({ auth }) => [auth?.secret, auth?.account]),
+  );
   const renewed = [...set].map(([id, account]) =>
     account !== null && held.has(id) && accounts.get(id) === account
       ? reduced({ kind: "secret_renewed", id })
@@ -121,13 +139,14 @@ function secretFindings({ before }: Compared, held: ReadonlySet<string>, { set, 
 /**
  * Tells from the two settings alone what a change takes away and what it adds, whatever its sender says that it does.
  * Every difference is one or the other, and anything that is not known to take away is an expansion. `held` has the
- * names of the secrets that have a value before, each of the account that the connections with it had.
+ * names of the secrets that have a value before, each of the account that what uses it had.
  */
 export function findingsOf(before: SavedSettings, held: ReadonlySet<string>, applied: AppliedChanges): Finding {
   const compared = { before, after: applied.settings };
   const findings = [
     ...automationFindings(compared),
     ...connectionFindings(compared),
+    ...providerFindings(compared),
     serverFinding(compared),
     ...secretFindings(compared, held, applied),
   ];

@@ -45,6 +45,11 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
     const automationId = there((await changed(via, [{ op: "setAutomation", ...automation }])).result.created[0]);
 
     const { op, ...less } = { ...connection, connectionId, tools: ["read"] };
+    const models = [{ id: "team/gpt-x", contextTokens: 128_000, outputTokens: 16_000, reasoning: false }];
+    const auth = { secret: "provider-litellm", account: null };
+    const litellm = { providerId: "litellm", address: "https://litellm.example.test/v1", models, auth };
+    const key = { ...token, name: "provider-litellm", account: null, value: "fake-provider-key" };
+    await changed(via, [{ op: "setProvider", ...litellm }, key]);
     const restricted = await changed(via, [{ op, ...less }], "restrict");
     expect(restricted.result).toMatchObject({ rule: "restriction", created: [null], blocked: [automationId] });
 
@@ -52,6 +57,7 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
       ...{ heads: restricted.heads, settingsId: restricted.result.settingsId, ownerGeneration: "0" },
       requestWindow: expect.any(String) as string,
       connections: [less],
+      providers: [litellm],
       builtins: [],
       automations: [
         {
@@ -60,7 +66,7 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
         },
       ],
       server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null },
-      secrets: ["token"],
+      secrets: ["provider-litellm", "token"],
       installation: { isUnread: false, unbuilt: [] },
     });
 
@@ -68,7 +74,8 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
     const rows = JSON.stringify(await operations.rows());
     // A row shows bytes in hexadecimal, as those of the settings are, which name the account.
     expect(rows).toContain(Buffer.from(token.account).toString("hex"));
-    for (const value of [token.value, Buffer.from(token.value).toString("hex")]) {
+    const values = [token.value, key.value];
+    for (const value of [...values, ...values.map(one => Buffer.from(one).toString("hex"))]) {
       expect(JSON.stringify([answers, written])).not.toContain(value);
       expect(rows).not.toContain(value);
     }

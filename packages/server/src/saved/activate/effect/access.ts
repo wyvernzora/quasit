@@ -1,13 +1,16 @@
 import type { AuthorityKey, AuthorityMove } from "../../../store/saved/operations/generations.js";
-import type { SavedConnection } from "../settings/form.js";
+import type { SavedConnection, SavedKey } from "../settings/form.js";
 
 import type { Situation } from "./situation.js";
 
-/** Why nobody may use a connection, whatever its server would say. */
+/** Why nobody may use a connection or a provider, whatever its server would say. */
 export type AccessFault = "unknown_account" | "missing_secret";
 
 /** Nothing where it may be used. A connection without a credential is of no account. */
-export function accessFault({ auth }: SavedConnection, held: ReadonlySet<string>): AccessFault | undefined {
+export function accessFault(
+  { auth }: { readonly auth: SavedKey | null },
+  held: ReadonlySet<string>,
+): AccessFault | undefined {
   if (auth?.account === null) {
     return "unknown_account";
   }

@@ -27,6 +27,9 @@ function subjectOf(change: OperationChange): string | undefined {
   if ("connectionId" in change) {
     return `connection ${change.connectionId}`;
   }
+  if ("providerId" in change) {
+    return `provider ${change.providerId}`;
+  }
   if (change.op === "setSecret" || change.op === "deleteSecret") {
     return `secret ${change.name}`;
   }
@@ -70,7 +73,7 @@ function checkChange(change: SentChange, pointer: string) {
     checkSecret(change, pointer);
   } else if (change.op === "setAutomation") {
     checkInputs(change, pointer);
-  } else if (change.op === "setConnection" && change.auth) {
+  } else if ((change.op === "setConnection" || change.op === "setProvider") && change.auth) {
     checkSecretName(change.auth.secret, pointer + "/auth/secret");
   }
 }

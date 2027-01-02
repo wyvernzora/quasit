@@ -4,6 +4,7 @@ import type { OperationResult } from "../../../saved/activate/outcome.js";
 import type {
   SavedConnection,
   SavedProducer,
+  SavedProvider,
   SavedSettings,
   SavedAutomation,
 } from "../../../saved/activate/settings/form.js";
@@ -29,17 +30,23 @@ const wireConnection = ({ id, name, driver, address, auth, tools }: SavedConnect
   tools: tools === "all" ? tools : [...tools],
 });
 
-type WireSettings = Pick<LiveSettings, "automations" | "connections" | "server">;
+const wireProvider = ({ id, address, models, auth }: SavedProvider): LiveSettings["providers"][number] => ({
+  ...{ providerId: id, address, models: [...models] },
+  auth: { secret: auth.secret, account: auth.account },
+});
+
+type WireSettings = Pick<LiveSettings, "automations" | "connections" | "providers" | "server">;
 
 /** `sets` are the IDs of those that there are. */
 export const wireSettings = (
-  { automations, connections, server }: SavedSettings,
+  { automations, connections, providers, server }: SavedSettings,
   sets: ReadonlySet<string>,
 ): WireSettings => {
   const { limits, captureConversation, maxSessions, failureTaskId } = server;
   return {
     automations: automations.map(one => wireAutomation(one, sets)),
     connections: connections.map(wireConnection),
+    providers: providers.map(wireProvider),
     server: { limits, captureConversation, maxSessions, failureTaskId },
   };
 };

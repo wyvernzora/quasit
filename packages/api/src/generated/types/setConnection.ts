@@ -11,7 +11,7 @@ import type { GrantedTools } from './grantedTools.js';
 import type { SavedId } from './savedId.js';
 
 /**
- * All of a connection. Its secret needs a value in the same request, unless a connection used the secret for the same account and at the same scheme, host and port before the change. Another path of the address needs none.
+ * All of a connection. Its secret needs a value in the same request, unless a connection or a provider used the secret for the same account and at the same scheme, host and port before the change. Another path of the address needs none.
  */
 export interface SetConnection {
   op: 'setConnection';

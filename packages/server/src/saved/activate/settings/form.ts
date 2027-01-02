@@ -32,15 +32,19 @@ export interface SavedAutomation {
   readonly overlap: boolean;
 }
 
-export interface SavedCredential {
-  readonly header: string;
+/** A value that is kept apart from the settings, and whose it is. */
+export interface SavedKey {
   /** The name that the value is kept under. */
   readonly secret: string;
   /**
    * Whose credential it is, in the operator's own words, or null where that is not known. It is the same for every
-   * connection with this secret, and a connection whose account is not known may not be used.
+   * connection and provider with this secret, and none whose account is not known may be used.
    */
   readonly account: string | null;
+}
+
+export interface SavedCredential extends SavedKey {
+  readonly header: string;
 }
 
 export interface SavedConnection extends Named {
@@ -50,6 +54,23 @@ export interface SavedConnection extends Named {
   readonly auth: SavedCredential | null;
   /** The tools that tasks may call, by the names that the connection's own server gives them. */
   readonly tools: "all" | readonly string[];
+}
+
+export interface SavedModel {
+  /** The provider's name of it. A task writes the ID of the provider and a slash before it. */
+  readonly id: string;
+  readonly contextTokens: number;
+  readonly outputTokens: number;
+  readonly reasoning: boolean;
+}
+
+/** A provider of models that is given a key of the operator. */
+export interface SavedProvider {
+  readonly id: string;
+  /** Null for one that the inference driver knows, which then knows its models too. */
+  readonly address: string | null;
+  readonly models: readonly SavedModel[];
+  readonly auth: SavedKey;
 }
 
 /** The rules for every run. */
@@ -67,6 +88,7 @@ export interface SavedServer {
 export interface SavedSettings {
   readonly automations: readonly SavedAutomation[];
   readonly connections: readonly SavedConnection[];
+  readonly providers: readonly SavedProvider[];
   readonly server: SavedServer;
 }
 
@@ -87,6 +109,7 @@ export const maxSettingsBytes = 1_048_576;
 export const emptySettings: SavedSettings = {
   automations: [],
   connections: [],
+  providers: [],
   server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null },
 };
 
@@ -119,6 +142,15 @@ const connectionText = ({ id, name, driver, address, auth, tools }: SavedConnect
   tools: tools === "all" ? tools : [...new Set(tools)].sort(),
 });
 
+const modelText = ({ id, contextTokens, outputTokens, reasoning }: SavedModel): JsonObject => ({
+  ...{ id, contextTokens, outputTokens, reasoning },
+});
+
+const providerText = ({ id, address, models, auth }: SavedProvider): JsonObject => ({
+  ...{ id, address, models: sortedById(models).map(modelText) },
+  auth: { secret: auth.secret, account: auth.account },
+});
+
 function serverText({ limits, captureConversation, maxSessions, failureTaskId }: SavedServer): JsonObject {
   return { limits: orderedLimits(limits), captureConversation, maxSessions, failureTaskId };
 }
@@ -131,6 +163,7 @@ const sameBy =
 
 export const sameAutomation = sameBy(automationText);
 export const sameConnection = sameBy(connectionText);
+export const sameProvider = sameBy(providerText);
 export const sameServer = sameBy(serverText);
 
 /**
@@ -138,11 +171,13 @@ export const sameServer = sameBy(serverText);
  * keys of a fixed input stay in the order in which they were given, since a task can tell them apart. Throws a
  * `RecordRefusal` for settings that are too large.
  */
-export function encodeSettings({ automations, connections, server }: SavedSettings): SettingsBytes {
+export function encodeSettings({ automations, connections, providers, server }: SavedSettings): SettingsBytes {
   const text: Json = {
     form: formVersion,
     workflows: sortedById(automations).map(automationText),
     connections: sortedById(connections).map(connectionText),
+    // Left out without any, so that settings from before there were providers keep their bytes.
+    ...(providers.length > 0 && { providers: sortedById(providers).map(providerText) }),
     server: serverText(server),
   };
   const bytes = new Uint8Array(Buffer.from(encodeJson(text, maxSettingsBytes)));
@@ -153,6 +188,7 @@ export function encodeSettings({ automations, connections, server }: SavedSettin
 interface StoredSettings extends Pick<SavedSettings, "connections" | "server"> {
   readonly form: number;
   readonly workflows: readonly SavedAutomation[];
+  readonly providers?: readonly SavedProvider[];
 }
 
 const hasForm = new Ajv2020().compile<StoredSettings>(settingsSchema);
@@ -168,8 +204,8 @@ function readSettings({ bytes, digest }: SettingsBytes): SavedSettings | undefin
   if (!hasForm(stored)) {
     return undefined;
   }
-  const { workflows: storedAutomations, connections, server } = stored;
-  return { automations: storedAutomations, connections, server };
+  const { workflows: storedAutomations, connections, providers = [], server } = stored;
+  return { automations: storedAutomations, connections, providers, server };
 }
 
 /** The settings that were stored. Throws for bytes that are not theirs, and tells nothing of what it found. */

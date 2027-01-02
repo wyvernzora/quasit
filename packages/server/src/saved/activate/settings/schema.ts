@@ -22,6 +22,11 @@ const connection = object({
   auth: { anyOf: [{ type: "null" }, object({ header: text, secret: text, account: textOrNull })] },
   tools: { anyOf: [{ const: "all" }, list(text)] },
 });
+const provider = object({
+  ...{ id: text, address: textOrNull },
+  models: list(object({ id: text, contextTokens: count, outputTokens: count, reasoning: flag })),
+  auth: object({ secret: text, account: textOrNull }),
+});
 const server = object({
   limits: object(Object.fromEntries(limitNames.map(name => [name, count])), ...limitNames),
   captureConversation: flag,
@@ -30,7 +35,10 @@ const server = object({
 });
 
 /** What settings are stored as. It says what there is, and not what a request may ask for. */
-export const settingsSchema = object({
-  form: { const: 2 },
-  ...{ workflows: list(automation), connections: list(connection), server },
-});
+export const settingsSchema = object(
+  {
+    form: { const: 2 },
+    ...{ workflows: list(automation), connections: list(connection), providers: list(provider), server },
+  },
+  "providers",
+);

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { OperationChange } from "../../../../src/saved/activate/command/request.js";
 import { applyChanges, type AppliedChanges, type KnownState } from "../../../../src/saved/activate/settings/apply.js";
 import { secretFaults } from "../../../../src/saved/activate/settings/secrets.js";
-import { httpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, ownProvider, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const auth = { header: "authorization", secret: "token", account: "team" };
 const { id: mailId, ...mail } = httpConnection("mail", { auth });
@@ -64,6 +64,22 @@ test("only what is there can be changed, or come back under its ID once it was r
   });
 });
 
+test("a provider is made or replaced under the ID that it is given, and removed only if it is there", () => {
+  const { id: providerId, ...litellm } = ownProvider("litellm");
+  const from = settingsOf({ providers: [ownProvider("litellm", { models: [] }), ownProvider("ollama")] });
+  const changes = [
+    { op: "setProvider", providerId, ...litellm },
+    { op: "removeProvider", providerId: "ollama" },
+    { op: "setProvider", providerId: "vllm", ...litellm },
+  ] as const;
+  expect(apply(changes, {}, from)).toMatchObject({
+    settings: { providers: [ownProvider("litellm"), { ...litellm, id: "vllm" }] },
+  });
+  expect(apply([{ op: "removeProvider", providerId: "vllm" }], {}, from)).toEqual({
+    faults: [{ code: "unknown_provider", change: 0 }],
+  });
+});
+
 const swapped = { ...setMail, connectionId: mailId, auth: { ...auth, account: "other" } };
 const value = (account: string | null, name = "token") => ({ op: "setSecret", name, account }) as const;
 
@@ -109,4 +125,44 @@ test.each<[string, readonly OperationChange[], boolean]>([
     secretFaults(settings, apply(given) as AppliedChanges).map(({ code }) => code);
   expect(codesOf(changes)).toEqual(isAsked ? ["secret_required"] : []);
   expect(codesOf([...changes, value("team")])).toEqual([]);
+});
+
+const provided = (address: string | null, providerId = "litellm", account = "team") =>
+  ({ op: "setProvider", providerId, address, models: [], auth: { secret: "token", account } }) as const;
+const inPlace = { op: "removeConnection", connectionId: mailId } as const;
+
+test.each<[string, readonly OperationChange[], boolean]>([
+  ["a provider at the origin of the connection", [provided("https://mail.example.test/v1")], false],
+  ["a provider at another origin", [inPlace, provided(elsewhere)], true],
+  ["a provider at an address that only the driver knows", [inPlace, provided(null, "openai")], true],
+  ["a provider of another account", [inPlace, provided("https://mail.example.test/v1", "litellm", "other")], true],
+])("%s is given the value of a connection only if it went there before", (_name, changes, isAsked) => {
+  const codes = secretFaults(settings, apply(changes) as AppliedChanges).map(({ code }) => code);
+  expect(codes).toEqual(isAsked ? ["secret_required"] : []);
+});
+
+const connected = (address: string, account = "team") => ({ ...setMail, address, auth: { ...auth, account } });
+
+test.each<[string, string | null, OperationChange, boolean]>([
+  [
+    "a connection at the origin of the provider",
+    "https://own.example.test/v1",
+    connected("https://own.example.test/"),
+    false,
+  ],
+  ["a connection at another origin", "https://own.example.test/v1", connected(elsewhere), true],
+  [
+    "a connection of another account",
+    "https://own.example.test/v1",
+    connected("https://own.example.test/", "other"),
+    true,
+  ],
+  ["a connection where only the driver knew the address", null, connected("https://api.openai.com/"), true],
+  ["another one that the driver knows", null, provided(null, "anthropic"), true],
+  ["an address in the place of the one that the driver knows", null, provided("https://api.openai.com/"), true],
+])("%s is given the value of a provider only if it went there before", (_name, address, change, isAsked) => {
+  const { providerId: id, models, auth: used } = provided(address, "openai");
+  const from = settingsOf({ providers: [{ id, address, models, auth: used }] });
+  const applied = apply([{ op: "removeProvider", providerId: id }, change], {}, from) as AppliedChanges;
+  expect(secretFaults(from, applied).map(({ code }) => code)).toEqual(isAsked ? ["secret_required"] : []);
 });

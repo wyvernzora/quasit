@@ -36,10 +36,11 @@ const idsIn = (changes: readonly OperationChange[]) =>
  * A fault with what it can be about, as text. Whether an automation is on or what a connection grants is no part of
  * that.
  */
-function withSubjects({ automations, connections }: SavedSettings, faults: readonly SettingsFault[]) {
+function withSubjects({ automations, connections, providers }: SavedSettings, faults: readonly SettingsFault[]) {
   const subjects: Record<SettingsFault["kind"], ReadonlyMap<string, unknown>> = {
     automation: new Map(automations.map(({ id, name, setId }) => [id, [name, setId]])),
     connection: new Map(connections.map(({ id, name, driver, address, auth }) => [id, [name, driver, address, auth]])),
+    provider: new Map(providers.map(provider => [provider.id, provider])),
   };
   return faults.map(fault => ({ fault, text: JSON.stringify([fault, subjects[fault.kind].get(fault.id)]) }));
 }

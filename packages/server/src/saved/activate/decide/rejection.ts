@@ -3,7 +3,7 @@
  */
 export interface Rejection {
   readonly code: string;
-  readonly kind?: "automation" | "connection" | "secret" | "task" | "server";
+  readonly kind?: "automation" | "connection" | "provider" | "secret" | "task" | "server";
   /** The ID of what is at fault, or the name of a secret. */
   readonly id?: string;
   /** The tool of the connection that may not be called. */

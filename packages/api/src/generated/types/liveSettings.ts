@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { KeyedProvider } from './keyedProvider.js';
 import type { LiveAutomation } from './liveAutomation.js';
 import type { LiveConnection } from './liveConnection.js';
 import type { LiveSettingsBuiltinsItem } from './liveSettingsBuiltinsItem.js';
@@ -24,10 +25,12 @@ export interface LiveSettings {
   settingsId: SavedId;
   automations: LiveAutomation[];
   connections: LiveConnection[];
+  /** The model providers of the operator. One without a value in `secrets`, or of an account that is not known, is not used. */
+  providers: KeyedProvider[];
   /** The server's own tools, for the names of what tasks link to. */
   builtins: LiveSettingsBuiltinsItem[];
   server: RunRules;
-  /** The names that a value is kept under, whether or not a connection uses it. */
+  /** The names that a value is kept under, whether or not anything uses it. */
   secrets: string[];
   /** How far the server has the live connections ready for use at the moment of the answer. It can be as of an earlier or a later change than the rest, and name a connection that the settings of `settingsId` do not have. */
   installation: LiveSettingsInstallation;

@@ -1,7 +1,7 @@
 import type { JsonObject } from "@quasit/core";
 
 import type { PollProducer, ScheduleProducer } from "../../changes/automation.js";
-import type { SavedConnection, SavedServer } from "../settings/form.js";
+import type { SavedConnection, SavedProvider, SavedServer } from "../settings/form.js";
 
 /** All of an automation. Without an ID it is a new one, and what is left out has its default. */
 export interface SetAutomation {
@@ -25,7 +25,13 @@ export interface SetConnection extends Omit<SavedConnection, "id"> {
   readonly connectionId?: string;
 }
 
-/** A new value, and whose it is. Every connection that uses it has to say the same. */
+/** All of a provider, which is a new one if there is none of its ID. */
+export interface SetProvider extends Omit<SavedProvider, "id"> {
+  readonly op: "setProvider";
+  readonly providerId: string;
+}
+
+/** A new value, and whose it is. Everything that uses it has to say the same. */
 export interface SetSecret {
   readonly op: "setSecret";
   readonly name: string;
@@ -38,6 +44,8 @@ export type OperationChange =
   | { readonly op: "removeAutomation"; readonly automationId: string }
   | SetConnection
   | { readonly op: "removeConnection"; readonly connectionId: string }
+  | SetProvider
+  | { readonly op: "removeProvider"; readonly providerId: string }
   | SetSecret
   | { readonly op: "deleteSecret"; readonly name: string }
   | ({ readonly op: "setServer" } & SavedServer);

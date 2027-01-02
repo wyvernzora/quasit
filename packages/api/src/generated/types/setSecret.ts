@@ -9,7 +9,7 @@
 import type { SecretAccount } from './secretAccount.js';
 
 /**
- * A new value, and whose it is. Every connection that uses it has to say the same.
+ * A new value, and whose it is. Everything that uses it has to say the same.
  */
 export interface SetSecret {
   op: 'setSecret';

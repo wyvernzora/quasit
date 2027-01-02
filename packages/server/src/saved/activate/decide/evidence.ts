@@ -65,14 +65,17 @@ const reduction = object(
     kind: {
       enum: [
         ...["workflow_removed", "workflow_disabled", "connection_removed", "connection_narrowed"],
-        ...["secret_deleted", "secret_renewed", "server_narrowed"],
+        ...["provider_removed", "secret_deleted", "secret_renewed", "server_narrowed"],
       ],
     },
     id: text,
   },
   "id",
 );
-const expansion = object({ kind: { enum: ["workflow", "connection", "secret", "server"] }, id: text }, "id");
+const expansion = object(
+  { kind: { enum: ["workflow", "connection", "provider", "secret", "server"] }, id: text },
+  "id",
+);
 const context = object({
   settings: object({ id: text, digest: text }),
   generations: object({ policy: text, permissions: text, credentials: text, builtins: text }),

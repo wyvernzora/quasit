@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { findingsOf } from "../../../../src/saved/activate/decide/restriction.js";
 import type { SavedServer, SavedSettings } from "../../../../src/saved/activate/settings/form.js";
-import { httpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, ownProvider, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const auth = { header: "authorization", secret: "token", account: "team" };
 const mail = httpConnection("mail", { auth, tools: ["read", "send"] });
@@ -14,7 +14,8 @@ const server: Partial<SavedServer> = {
   maxSessions: 4,
   failureTaskId: "f",
 };
-const before = settingsOf({ automations: [morning, noon], connections: [mail], server });
+const litellm = ownProvider("litellm", { auth: { secret: "key", account: "team" } });
+const before = settingsOf({ automations: [morning, noon], connections: [mail], providers: [litellm], server });
 
 interface Given extends Partial<Omit<SavedSettings, "server">> {
   readonly server?: Partial<SavedServer>;
@@ -37,6 +38,8 @@ const off = { ...morning, enabled: false };
 
 test.each<[string, Given, string]>([
   ["an automation that is switched off", { automations: [off, noon] }, "workflow_disabled"],
+  ["a provider that is removed", { providers: [] }, "provider_removed"],
+  ["a new key of the same account", { held: ["key"], set: { key: "team" } }, "secret_renewed"],
   ["a lower limit", { server: { limits: { maxToolCalls: 9 } } }, "server_narrowed"],
   ["fewer sessions", { server: { maxSessions: 1 } }, "server_narrowed"],
   ["conversations that are not kept", { server: { captureConversation: false } }, "server_narrowed"],
@@ -56,6 +59,8 @@ test.each<[string, Given, string]>([
   ["a tool in the place of another", { connections: [{ ...mail, tools: ["read", "drop"] }] }, "connection"],
   ["all tools", { connections: [{ ...mail, tools: "all" }] }, "connection"],
   ["a new connection", { connections: [mail, httpConnection("other")] }, "connection"],
+  ["a new provider", { providers: [litellm, ownProvider("other")] }, "provider"],
+  ["a provider with fewer models", { providers: [{ ...litellm, models: [] }] }, "provider"],
   ["an automation that is switched on beside one off", { automations: [off, { ...noon, enabled: true }] }, "workflow"],
   ["another task while it is switched off", { automations: [{ ...off, taskId: "other" }, noon] }, "workflow"],
   ["an automation that is off but another", { automations: [morning, { ...noon, input: { all: true } }] }, "workflow"],

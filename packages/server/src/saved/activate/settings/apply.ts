@@ -2,7 +2,7 @@ import type { OperationChange, OperationRequest, SetConnection, SetAutomation } 
 import { defaultZone } from "../../../triggers/schedule-settings.js";
 import type { ObjectId } from "../../identity/ids.js";
 
-import type { SavedConnection, SavedProducer, SavedSettings, SavedAutomation } from "./form.js";
+import type { SavedConnection, SavedProducer, SavedProvider, SavedSettings, SavedAutomation } from "./form.js";
 
 /** What is there besides the settings that a change can be about. */
 export interface KnownState {
@@ -27,7 +27,7 @@ export interface AppliedChanges {
 
 /** A change that cannot be made of what is live, by its place among those of the request. */
 export interface ChangeFault {
-  readonly code: "unknown_automation" | "unknown_connection" | "unknown_secret";
+  readonly code: "unknown_automation" | "unknown_connection" | "unknown_provider" | "unknown_secret";
   readonly change: number;
 }
 
@@ -52,15 +52,17 @@ const connectionOf = (id: string, { name, driver, address, auth, tools }: SetCon
 class Draft {
   readonly automations: Map<string, SavedAutomation>;
   readonly connections: Map<string, SavedConnection>;
+  readonly providers: Map<string, SavedProvider>;
   readonly held: Set<string>;
   readonly set = new Map<string, string | null>();
   readonly deleted: string[] = [];
   readonly #known: KnownState;
   #server: SavedSettings["server"];
 
-  constructor({ automations, connections, server }: SavedSettings, known: KnownState) {
+  constructor({ automations, connections, providers, server }: SavedSettings, known: KnownState) {
     this.automations = new Map(automations.map(one => [one.id, one]));
     this.connections = new Map<string, SavedConnection>(connections.map(one => [one.id, one]));
+    this.providers = new Map(providers.map(one => [one.id, one]));
     this.held = new Set(known.held);
     this.#known = known;
     this.#server = server;
@@ -76,6 +78,21 @@ class Draft {
       case "setConnection":
       case "removeConnection":
         return this.#changeConnection(change, newId);
+      default:
+        return this.#changeNamed(change);
+    }
+  }
+
+  /** Change what the request names itself, so that nothing of it gets a new ID. */
+  #changeNamed(change: Exclude<OperationChange, { op: `${string}Automation` | `${string}Connection` }>) {
+    switch (change.op) {
+      case "setProvider": {
+        const { providerId: id, address, models, auth } = change;
+        this.providers.set(id, { id, address, models, auth });
+        return undefined;
+      }
+      case "removeProvider":
+        return this.providers.delete(change.providerId) ? undefined : "unknown_provider";
       case "setSecret":
         this.set.set(change.name, change.account);
         this.held.add(change.name);
@@ -128,6 +145,7 @@ class Draft {
     const settings = {
       automations: [...this.automations.values()],
       connections: [...this.connections.values()],
+      providers: [...this.providers.values()],
       server: this.#server,
     };
     return { settings, held: this.held, set: this.set, deleted: this.deleted };

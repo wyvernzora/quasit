@@ -1,8 +1,10 @@
+import { baseUrl } from "@quasit/connections";
 import type { JsonObject } from "@quasit/core";
+import { takesProvider } from "@quasit/driver-inference";
 
 import { settingsConnections } from "../../../settings/sections/connections.js";
 
-import type { SavedConnection, SavedSettings, SavedAutomation } from "./form.js";
+import type { SavedConnection, SavedKey, SavedProvider, SavedSettings, SavedAutomation } from "./form.js";
 
 /** What a rule that every stored settings keep is broken by. It quotes nothing of what was given. */
 export interface SettingsFault {
@@ -16,9 +18,13 @@ export interface SettingsFault {
     | "connection_refused"
     /** Another connection has the name. */
     | "connection_name_taken"
-    /** Two connections say of one secret that it is of different accounts. */
+    /** Its ID is none that it can have, its address is none, or its models do not go with either. */
+    | "provider_refused"
+    /** There are as many without it as there may be. */
+    | "too_many_providers"
+    /** Two connections or providers say of one secret that it is of different accounts. */
     | "account_contradicted";
-  readonly kind: "automation" | "connection";
+  readonly kind: "automation" | "connection" | "provider";
   readonly id: string;
 }
 
@@ -72,10 +78,9 @@ function automationFaults(automations: readonly SavedAutomation[], sets: Readonl
 
 async function connectionFaults(connections: readonly SavedConnection[]): Promise<SettingsFault[]> {
   const names = new Set<string>();
-  const accounts = new Map<string, string | null>();
   const faults: SettingsFault[] = [];
   for (const connection of connections) {
-    const { id, name, auth } = connection;
+    const { id, name } = connection;
     const fault = (code: SettingsFault["code"]) => faults.push({ code, kind: "connection", id });
     if (!(await isAccepted(connection))) {
       fault("connection_refused");
@@ -84,14 +89,52 @@ async function connectionFaults(connections: readonly SavedConnection[]): Promis
       fault("connection_name_taken");
     }
     names.add(name);
-    if (auth && accounts.has(auth.secret) && accounts.get(auth.secret) !== auth.account) {
-      fault("account_contradicted");
-    }
-    if (auth) {
-      accounts.set(auth.secret, auth.account);
-    }
   }
   return faults;
+}
+
+const maxProviders = 50;
+
+function isAddress(address: string) {
+  try {
+    // The driver sends a space as it is written, which a URL drops at its end.
+    return !/\s/.test(address) && Boolean(baseUrl(address, ""));
+  } catch {
+    return false;
+  }
+}
+
+function isProvider(provider: SavedProvider) {
+  const { address, models } = provider;
+  const ids = new Set(models.map(({ id }) => id));
+  return (
+    takesProvider(provider) &&
+    (address === null ? models.length === 0 : isAddress(address)) &&
+    ids.size === models.length &&
+    models.every(({ contextTokens, outputTokens }) => outputTokens <= contextTokens)
+  );
+}
+
+const providerFaults = (providers: readonly SavedProvider[]): SettingsFault[] => [
+  ...providers
+    .filter(one => !isProvider(one))
+    .map(({ id }) => ({ code: "provider_refused", kind: "provider", id }) as const),
+  ...providers.slice(maxProviders).map(({ id }) => ({ code: "too_many_providers", kind: "provider", id }) as const),
+];
+
+/** Whoever says of a secret that it is of another account than the one before says. */
+function contradictions({ connections, providers }: SavedSettings): SettingsFault[] {
+  const accounts = new Map<string, string | null>();
+  const faultsIn = (kind: SettingsFault["kind"], users: readonly { id: string; auth: SavedKey | null }[]) =>
+    users.flatMap(({ id, auth }): SettingsFault[] => {
+      if (!auth) {
+        return [];
+      }
+      const isContradicted = accounts.has(auth.secret) && accounts.get(auth.secret) !== auth.account;
+      accounts.set(auth.secret, auth.account);
+      return isContradicted ? [{ code: "account_contradicted", kind, id }] : [];
+    });
+  return [...faultsIn("connection", connections), ...faultsIn("provider", providers)];
 }
 
 /**
@@ -99,9 +142,11 @@ async function connectionFaults(connections: readonly SavedConnection[]): Promis
  * secret.
  */
 export const settingsFaults = async (
-  { automations, connections }: SavedSettings,
+  settings: SavedSettings,
   sets: ReadonlySet<string>,
 ): Promise<readonly SettingsFault[]> => [
-  ...automationFaults(automations, sets),
-  ...(await connectionFaults(connections)),
+  ...automationFaults(settings.automations, sets),
+  ...(await connectionFaults(settings.connections)),
+  ...providerFaults(settings.providers),
+  ...contradictions(settings),
 ];

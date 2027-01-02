@@ -1,35 +1,40 @@
 import type { AppliedChanges } from "./apply.js";
-import type { SavedConnection, SavedSettings } from "./form.js";
+import type { SavedConnection, SavedProvider, SavedSettings } from "./form.js";
 
 /** A secret whose value would not be known to be of the account that the settings say, or to be for where they send it. */
 export interface SecretFault {
   readonly code:
-    /** The value is said to be of another account than a connection that uses it. */
+    /** The value is said to be of another account than a connection or provider that uses it. */
     | "account_mismatch"
-    /** No connection uses the secret, so nothing would say afterwards whose value it is. */
+    /** Nothing uses the secret, so nothing would say afterwards whose value it is. */
     | "unused_secret"
-    /** A connection would use a value that was given for another account or origin, or for none that is known. */
+    /** A value would be used that was given for another account or origin, or for none that is known. */
     | "secret_required";
   readonly name: string;
 }
 
-const usersOf = ({ connections }: SavedSettings) =>
+/** What sends the value of a secret. */
+type User = SavedConnection | SavedProvider;
+
+const usersOf = ({ connections, providers }: SavedSettings) =>
   Map.groupBy(
-    connections.filter(({ auth }) => auth !== null),
+    [...connections, ...providers].filter(({ auth }) => auth !== null),
     ({ auth }) => auth?.secret ?? "",
   );
 
-const accountsOf = (connections: readonly SavedConnection[] = []) =>
-  new Set(connections.map(({ auth }) => auth?.account ?? null));
+const accountsOf = (users: readonly User[] = []) => new Set(users.map(({ auth }) => auth?.account ?? null));
 
-/** As whom and to which origin a connection sends the value. */
-const useOf = ({ address, auth }: SavedConnection) =>
-  JSON.stringify([auth?.account ?? null, URL.parse(address)?.origin ?? null]);
+/** An origin, or the provider whose address only the inference driver knows. */
+const destinationOf = ({ id, address }: User) =>
+  address === null ? { provider: id } : (URL.parse(address)?.origin ?? null);
+
+/** As whom and where the value is sent. */
+const useOf = (user: User) => JSON.stringify([user.auth?.account ?? null, destinationOf(user)]);
 
 /**
  * Whose a value is can only be told with the value. So each secret that is used has to be given with the account that
- * its connections name, or to have been sent to the same origins for that very account until now. A value that was left
- * behind under a name is never taken up by a connection that comes later, and no stored value is ever said to be of
+ * its connections and providers name, or to have been sent to the same places for that very account until now. A value
+ * that was left behind under a name is never taken up by what comes later, and no stored value is ever said to be of
  * another account or sent to another scheme, host or port.
  */
 export function secretFaults(before: SavedSettings, { settings, set }: AppliedChanges): SecretFault[] {

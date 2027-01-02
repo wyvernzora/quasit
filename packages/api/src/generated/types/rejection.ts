@@ -34,17 +34,23 @@ export interface Rejection {
      *
      * Only a change of the settings tells these:
      *
-     * - `unknown_automation`, `unknown_secret`: there is none to change, as with a connection.
+     * - `unknown_automation`, `unknown_provider`, `unknown_secret`: there is none to change, as
+     *   with a connection.
      * - `automation_name`: the automation cannot be called so, as with a `/` in its name.
      * - `automation_set`: the set of the automation is not there.
      * - `automation_name_taken`: another automation of the same set has the name.
      * - `connection_name_taken`: another connection has the name.
      * - `connection_refused`: its name, driver, address or header is not valid.
-     * - `account_contradicted`: two connections name different accounts for one secret.
-     * - `account_mismatch`: the value is said to be of another account than a connection names.
-     * - `unused_secret`: no connection uses the secret that is given a value.
-     * - `secret_required`: a connection uses the secret for an account that it was not given for,
-     *   or sends it to a scheme, host or port that it was not sent to before.
+     * - `provider_refused`: the provider cannot have its ID, its address is not valid, or its
+     *   models are not, as `SetProvider` says.
+     * - `too_many_providers`: there are 50 others.
+     * - `account_contradicted`: two connections or providers name different accounts for one
+     *   secret.
+     * - `account_mismatch`: the value is said to be of another account than a connection or a
+     *   provider names.
+     * - `unused_secret`: no connection or provider uses the secret that is given a value.
+     * - `secret_required`: a connection or a provider uses the secret for an account that it was
+     *   not given for, or sends it to a scheme, host or port that it was not sent to before.
      * - `settings_too_large`: the settings would have more than 1 MiB.
      * - `nothing_changed`: the settings are so already.
      * - `not_a_restriction`: it does more than take away, which `restrict` may not.

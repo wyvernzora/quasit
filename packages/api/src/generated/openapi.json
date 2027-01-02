@@ -6694,13 +6694,14 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong. A review and a change of the settings tell of an automation or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the automation sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the automation sets.\n- `input_incomplete`: the automation leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_automation`, `unknown_secret`: there is none to change, as with a connection.\n- `automation_name`: the automation cannot be called so, as with a `/` in its name.\n- `automation_set`: the set of the automation is not there.\n- `automation_name_taken`: another automation of the same set has the name.\n- `connection_name_taken`: another connection has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for,\n  or sends it to a scheme, host or port that it was not sent to before.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
+            "description": "What is wrong. A review and a change of the settings tell of an automation or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the automation sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the automation sets.\n- `input_incomplete`: the automation leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_automation`, `unknown_provider`, `unknown_secret`: there is none to change, as\n  with a connection.\n- `automation_name`: the automation cannot be called so, as with a `/` in its name.\n- `automation_set`: the set of the automation is not there.\n- `automation_name_taken`: another automation of the same set has the name.\n- `connection_name_taken`: another connection has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `provider_refused`: the provider cannot have its ID, its address is not valid, or its\n  models are not, as `SetProvider` says.\n- `too_many_providers`: there are 50 others.\n- `account_contradicted`: two connections or providers name different accounts for one\n  secret.\n- `account_mismatch`: the value is said to be of another account than a connection or a\n  provider names.\n- `unused_secret`: no connection or provider uses the secret that is given a value.\n- `secret_required`: a connection or a provider uses the secret for an account that it was\n  not given for, or sends it to a scheme, host or port that it was not sent to before.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
           },
           "kind": {
             "type": "string",
             "enum": [
               "automation",
               "connection",
+              "provider",
               "secret",
               "task",
               "server"
@@ -7174,6 +7175,7 @@
           "settingsId",
           "automations",
           "connections",
+          "providers",
           "builtins",
           "server",
           "secrets",
@@ -7205,6 +7207,13 @@
               "$ref": "#/components/schemas/LiveConnection"
             }
           },
+          "providers": {
+            "type": "array",
+            "description": "The model providers of the operator. One without a value in `secrets`, or of an account that is not known, is not used.\n",
+            "items": {
+              "$ref": "#/components/schemas/KeyedProvider"
+            }
+          },
           "builtins": {
             "type": "array",
             "description": "The server's own tools, for the names of what tasks link to.",
@@ -7230,7 +7239,7 @@
           },
           "secrets": {
             "type": "array",
-            "description": "The names that a value is kept under, whether or not a connection uses it.",
+            "description": "The names that a value is kept under, whether or not anything uses it.",
             "items": {
               "type": "string"
             }
@@ -7479,6 +7488,98 @@
           }
         }
       },
+      "KeyedProvider": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "providerId",
+          "address",
+          "models",
+          "auth"
+        ],
+        "properties": {
+          "providerId": {
+            "$ref": "#/components/schemas/KeyedProviderId"
+          },
+          "address": {
+            "$ref": "#/components/schemas/KeyedProviderAddress"
+          },
+          "models": {
+            "$ref": "#/components/schemas/KeyedProviderModels"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/KeyedProviderAuth"
+          }
+        }
+      },
+      "KeyedProviderId": {
+        "type": "string",
+        "description": "What a task writes before the name of the model and a slash.",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+      },
+      "KeyedProviderAddress": {
+        "description": "Where the chat completions of OpenAI are spoken, as an http or https URL without user, password, query, fragment or space. Null for `openai`, `anthropic`, `google`, `openrouter`, `mistral`, `groq`, `deepseek` and `xai`, which the server knows the address of.\n",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "KeyedProviderModels": {
+        "type": "array",
+        "description": "No two have one ID. Empty without an address.",
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "contextTokens",
+            "outputTokens",
+            "reasoning"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The name that the provider has for it. As in the model that a task names, it has no space and nothing empty between two slashes.\n",
+              "maxLength": 256,
+              "pattern": "^[^/\\s\\p{Cc}\\p{Cs}]+(?:/[^/\\s\\p{Cc}\\p{Cs}]+)*$"
+            },
+            "contextTokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            },
+            "outputTokens": {
+              "type": "integer",
+              "description": "No more than `contextTokens`.",
+              "minimum": 1,
+              "maximum": 10000000
+            },
+            "reasoning": {
+              "type": "boolean",
+              "description": "Whether it can be asked to reason."
+            }
+          }
+        }
+      },
+      "KeyedProviderAuth": {
+        "type": "object",
+        "description": "The key of the provider. Nothing answers its value.",
+        "additionalProperties": false,
+        "required": [
+          "secret",
+          "account"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The name that its value is kept under, of letters, digits, `_` and `-`."
+          },
+          "account": {
+            "$ref": "#/components/schemas/SecretAccount"
+          }
+        }
+      },
       "AutomationProducer": {
         "type": "object",
         "description": "What starts an automation, with the members of the schema that its `kind` names.",
@@ -7585,7 +7686,7 @@
         }
       },
       "SecretAccount": {
-        "description": "Whose credential it is, in the words of the operator. Null is not known, and keeps the connection from being used.\n",
+        "description": "Whose credential it is, in the words of the operator. Null is not known, and keeps the connection or the provider from being used.\n",
         "anyOf": [
           {
             "type": "string",
@@ -7771,6 +7872,12 @@
             "$ref": "#/components/schemas/RemoveConnection"
           },
           {
+            "$ref": "#/components/schemas/SetProvider"
+          },
+          {
+            "$ref": "#/components/schemas/RemoveProvider"
+          },
+          {
             "$ref": "#/components/schemas/SetSecret"
           },
           {
@@ -7869,7 +7976,7 @@
       },
       "SetConnection": {
         "type": "object",
-        "description": "All of a connection. Its secret needs a value in the same request, unless a connection used the secret for the same account and at the same scheme, host and port before the change. Another path of the address needs none.\n",
+        "description": "All of a connection. Its secret needs a value in the same request, unless a connection or a provider used the secret for the same account and at the same scheme, host and port before the change. Another path of the address needs none.\n",
         "additionalProperties": false,
         "required": [
           "op",
@@ -7922,9 +8029,56 @@
           }
         }
       },
+      "SetProvider": {
+        "type": "object",
+        "description": "All of a model provider, which is a new one if there is none of its ID. With an address its ID can be none that the server knows a provider by. Its secret needs a value in the same request as that of a connection does, and without an address unless the same provider had it.\n",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "providerId",
+          "address",
+          "models",
+          "auth"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setProvider"
+          },
+          "providerId": {
+            "$ref": "#/components/schemas/KeyedProviderId"
+          },
+          "address": {
+            "$ref": "#/components/schemas/KeyedProviderAddress"
+          },
+          "models": {
+            "$ref": "#/components/schemas/KeyedProviderModels"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/KeyedProviderAuth"
+          }
+        }
+      },
+      "RemoveProvider": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "providerId"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "removeProvider"
+          },
+          "providerId": {
+            "$ref": "#/components/schemas/KeyedProviderId"
+          }
+        }
+      },
       "SetSecret": {
         "type": "object",
-        "description": "A new value, and whose it is. Every connection that uses it has to say the same.",
+        "description": "A new value, and whose it is. Everything that uses it has to say the same.",
         "additionalProperties": false,
         "required": [
           "op",

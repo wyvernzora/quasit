@@ -12,6 +12,11 @@ const setConnection = {
   ...{ op: "setConnection", name: "mail", driver: "http", address: "https://mail.example.test/" },
   ...{ auth: { header: "Authorization", secret: "token", account: "billing" }, tools: ["request"] },
 };
+const model = { id: "team/gpt-x", contextTokens: 10_000_000, outputTokens: 1, reasoning: false };
+const setProvider = {
+  ...{ op: "setProvider", providerId: "own-1", address: "https://own.example.test/v1", models: [model] },
+  auth: { secret: "provider-own-1", account: "billing" },
+};
 const setSecret = { op: "setSecret", name: "token", account: "billing", value };
 const setServer = {
   ...{ op: "setServer", limits: { maxDepth: 3 }, captureConversation: false },
@@ -36,6 +41,9 @@ it("accepts every kind of change, with an ID for each", async () => {
     { op: "removeAutomation", automationId: "w3" },
     setConnection,
     { op: "removeConnection", connectionId: "c1" },
+    { ...setProvider, models: Array.from({ length: 200 }, () => ({ ...model, id: "x".repeat(256) })) },
+    { ...setProvider, providerId: "openai", address: null, models: [] },
+    { op: "removeProvider", providerId: "x".repeat(32) },
     setSecret,
     { op: "deleteSecret", name: "old" },
     setServer,
@@ -94,6 +102,12 @@ it.each<[string, string, Record<string, unknown>]>([
       ],
     },
   ],
+  [
+    "secret_name",
+    "/changes/0/auth/secret",
+    { changes: [{ ...setProvider, auth: { secret: `Bearer ${value}`, account: null } }] },
+  ],
+  ["duplicate", "/changes/1", { changes: [setProvider, { op: "removeProvider", providerId: "own-1" }] }],
   ["duplicate", "/changes/1", { changes: [setSecret, { op: "deleteSecret", name: "token" }] }],
   ["duplicate", "/changes/1", { changes: [setServer, setServer] }],
   ["inexact_number", "/changes/0", { changes: [{ ...setAutomation, input: { n: 2 ** 60 } }] }],
@@ -106,4 +120,21 @@ it.each<[string, string, Record<string, unknown>]>([
   // For a value of several forms, the schema tells the whole of it.
   expect(pointer.startsWith(refusal.pointer) && refusal.pointer.length > 0).toBe(true);
   expect(inspect(refusal, { depth: 9 })).not.toContain(value);
+});
+
+it.each<[string, object]>([
+  ...["", "Own", "-own", "own/1", "x".repeat(33)].map((id): [string, object] => ["/providerId", { providerId: id }]),
+  ["/models", { models: Array.from({ length: 201 }, () => model) }],
+  ["/models/0/id", { models: [{ ...model, id: "x".repeat(257) }] }],
+  ["/models/0/id", { models: [{ ...model, id: "a\u0007" }] }],
+  ["/models/0/id", { models: [{ ...model, id: "" }] }],
+  ["/models/0/id", { models: [{ ...model, id: "a b" }] }],
+  ["/models/0/id", { models: [{ ...model, id: "a//b" }] }],
+  ["/models/0/contextTokens", { models: [{ ...model, contextTokens: 10_000_001 }] }],
+  ["/models/0/outputTokens", { models: [{ ...model, outputTokens: 0 }] }],
+  ["/models/0/outputTokens", { models: [{ ...model, outputTokens: 1.5 }] }],
+  ["/auth", { auth: null }],
+])("refuses a provider that is malformed at %s", async (pointer, wrong) => {
+  const refusal = await refused({ changes: [{ ...setProvider, ...wrong }] });
+  expect(refusal).toMatchObject({ reason: "malformed", pointer: "/changes/0" + pointer });
 });

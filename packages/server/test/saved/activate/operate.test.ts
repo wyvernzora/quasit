@@ -193,11 +193,12 @@ withPostgres("a change of the settings", (url, databaseName) => {
     expect(repaired.result.blocked).toEqual([]);
     expect(await counters(n)).toMatchObject({ action: before.action + 1, timer: before.timer + 1 });
     // Rules can become stricter, and a product can be damaged.
-    const { automations, connections, server } = await settings();
+    const { automations, connections, providers, server } = await settings();
     const refused = encodeSettings({
       server: { ...server, failureTaskId: "gone" },
       automations: automations.map(one => ({ ...one, name: `${one.name} ` })),
       connections: connections.map(one => ({ ...one, driver: "ftp" })),
+      providers,
     });
     await pool.query("UPDATE quasit_settings_version SET policy = $1, digest = $2", [refused.bytes, refused.digest]);
     await pool.query("UPDATE quasit_task_outcome SET product = 'damaged' WHERE product IS NOT NULL");

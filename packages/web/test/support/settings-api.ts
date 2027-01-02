@@ -22,7 +22,8 @@ export const automationOf = ({ set = "ops", ...given }: Partial<LiveAutomation> 
 
 export const settingsOf = (given: Partial<LiveSettings> = {}): LiveSettings => ({
   ...{ heads: headsOf(), ownerGeneration: "1", requestWindow: "window", settingsId: "c1" },
-  ...{ automations: [], connections: [], builtins: [], secrets: [], installation: { isUnread: false, unbuilt: [] } },
+  ...{ automations: [], connections: [], providers: [], builtins: [], secrets: [] },
+  installation: { isUnread: false, unbuilt: [] },
   ...{ server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null }, ...given },
 });
 

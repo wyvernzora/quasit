@@ -3,6 +3,7 @@ import type { OperationIntent } from "../../../src/saved/activate/command/reques
 import {
   emptySettings,
   type SavedConnection,
+  type SavedProvider,
   type SavedServer,
   type SavedSettings,
   type SavedAutomation,
@@ -53,6 +54,14 @@ export const httpConnection = (id: string, given: GivenConnection = {}): SavedCo
 
 export const mcpConnection = (id: string, given: GivenConnection = {}) =>
   httpConnection(id, { name: `mcp-${id}`, driver: "mcp", ...given });
+
+/** A provider with an address of its own. */
+export const ownProvider = (id: string, given: Partial<Omit<SavedProvider, "id">> = {}): SavedProvider => ({
+  ...{ id, address: `https://${id}.example.test/v1` },
+  models: [{ id: "team/gpt-x", contextTokens: 128_000, outputTokens: 16_000, reasoning: false }],
+  auth: { secret: `provider-${id}`, account: "billing" },
+  ...given,
+});
 
 export const settingsOf = ({
   server,

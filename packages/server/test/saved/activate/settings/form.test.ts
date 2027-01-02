@@ -11,7 +11,7 @@ import {
   type SavedSettings,
 } from "../../../../src/saved/activate/settings/form.js";
 import type { Digest } from "../../../../src/saved/identity/ids.js";
-import { httpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, ownProvider, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex") as Digest;
 
@@ -40,6 +40,7 @@ it("writes the same bytes for the same settings in another order", () => {
   const reordered: SavedSettings = {
     server: { ...settings.server, limits: { timeoutMs: 5, maxDepth: 3 } },
     connections: settings.connections,
+    providers: settings.providers,
     automations: settings.automations.toReversed(),
   };
   expect(Buffer.compare(encodeSettings(reordered).bytes, bytes)).toBe(0);
@@ -56,7 +57,26 @@ it("keeps the names that settings are stored by, with which an earlier release w
     '{"form":2,"workflows":[{"id":"w1","name":"daily","setId":null,"enabled":true,"taskId":"t1","producer":{"kind":"schedule","cron":"0 8 * * *","timezone":"UTC"},"input":{},"overlap":false}],"connections":[],"server":{"limits":{},"captureConversation":false,"maxSessions":null,"failureTaskId":null}}';
   const stored = { bytes: Buffer.from(text), digest: sha256(Buffer.from(text)) };
   expect(Buffer.from(encodeSettings(settingsOf({ automations: scheduled })).bytes).toString()).toBe(text);
-  expect(decodeSettings(stored).automations).toEqual(scheduled);
+  const read = decodeSettings(stored);
+  expect(read.automations).toEqual(scheduled);
+  expect(encodeSettings(read).digest).toBe(stored.digest);
+});
+
+it("stores a provider by the name of its secret, in the same bytes for its models in another order", () => {
+  const [model] = ownProvider("litellm").models;
+  const models = [
+    { ...model, id: "b" },
+    { ...model, id: "a" },
+  ] as SavedSettings["providers"][number]["models"];
+  const known = ownProvider("openai", { address: null, models: [] });
+  const providers = [known, ownProvider("litellm", { models })];
+  const stored = encodeSettings(settingsOf({ providers }));
+  expect(Buffer.from(stored.bytes).toString()).toContain(
+    '"connections":[],"providers":[{"id":"litellm","address":"https://litellm.example.test/v1","models":[{"id":"a","contextTokens":128000,"outputTokens":16000,"reasoning":false},{"id":"b","contextTokens":128000,"outputTokens":16000,"reasoning":false}],"auth":{"secret":"provider-litellm","account":"billing"}},{"id":"openai","address":null,"models":[],"auth":{"secret":"provider-openai","account":"billing"}}],"server":',
+  );
+  const sorted = [ownProvider("litellm", { models: models.toReversed() }), known];
+  expect(decodeSettings(stored).providers).toEqual(sorted);
+  expect(encodeSettings(settingsOf({ providers: sorted })).digest).toBe(stored.digest);
 });
 
 it("reads the settings that an installation starts with", () => {
