@@ -5,7 +5,8 @@ import { commandOf, saveEdits } from "../saved/command.js";
 
 type Saved = Awaited<ReturnType<typeof saveEdits>>;
 
-const failedPrecondition = (error: unknown) =>
+/** Which of the things that a save rests on was another one, if it was refused for that. */
+export const failedPrecondition = (error: unknown): string | undefined =>
   error instanceof ApiError ? (error.details.failed as FailedPrecondition | undefined)?.precondition : undefined;
 
 /** Whether a save was refused as what it edits, names or leads to is not as its author saw it. */
